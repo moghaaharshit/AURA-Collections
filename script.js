@@ -520,6 +520,9 @@
   }
 
   function addToCart(id, qty, size, color) {
+    if (!authUser) {
+      return requireAuth('Sign in with Google to add items to your bag.', () => addToCart(id, qty, size, color));
+    }
     const p = getProduct(id);
     if (!p) return false;
     qty = clamp(Number(qty) || 1, 1, MAX_QTY);
@@ -1171,6 +1174,54 @@
   --------------------------------------------------------------------- */
   const pdp = { id: null, size: '', color: '', qty: 1, imgIndex: 0 };
 
+  async function loadReviews(productId) {
+    const listEl = $('#reviewsList');
+    if (!listEl) return;
+    listEl.textContent = 'Loading reviews…';
+    if (!fbDb) {
+      listEl.textContent = 'Reviews are unavailable right now.';
+      return;
+    }
+    try {
+      const snap = await fbDb.collection('reviews').where('productId', '==', productId).get();
+      const reviews = [];
+      snap.forEach((doc) => {
+        const d = doc.data() || {};
+        reviews.push({
+          id: doc.id,
+          name: String(d.name || 'Shopper'),
+          rating: Number(d.rating) || 0,
+          text: String(d.text || ''),
+          createdAt: Number(d.createdAt) || 0
+        });
+      });
+      reviews.sort((a, b) => b.createdAt - a.createdAt);
+      renderReviewsList(reviews);
+    } catch (err) {
+      console.warn('AURA VERCEL: reviews could not load.', err);
+      listEl.textContent = 'Reviews could not load.';
+    }
+  }
+
+  function renderReviewsList(reviews) {
+    const listEl = $('#reviewsList');
+    if (!listEl) return;
+    if (!reviews.length) {
+      listEl.innerHTML = '<p class="admin-hint">No reviews yet. Be the first to review this product.</p>';
+      return;
+    }
+    listEl.innerHTML = reviews.map((r) =>
+      '<article class="review">' +
+        '<div class="review__head">' +
+          '<strong>' + escapeHtml(r.name) + '</strong>' +
+          '<span class="review__stars" aria-label="' + r.rating + ' out of 5">' + '★'.repeat(Math.max(0, Math.min(5, r.rating))) + '☆'.repeat(Math.max(0, 5 - Math.min(5, r.rating))) + '</span>' +
+          '<time>' + (r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN') : '') + '</time>' +
+        '</div>' +
+        '<p class="review__text">' + escapeHtml(r.text) + '</p>' +
+      '</article>'
+    ).join('');
+  }
+
   function renderPDP(id) {
     const p = getProduct(id);
     const root = $('#productView');
@@ -1255,6 +1306,27 @@
             '<p>Dispatched within 48 hours. Delivery in 2–4 business days for metros, 4–7 days elsewhere. Free returns within 30 days of delivery — items must be unworn with tags attached.</p></details>' +
           '<details><summary>Care instructions <i class="fa-solid fa-plus" aria-hidden="true"></i></summary>' +
             '<p>Machine wash cold inside out, do not bleach, tumble dry low. For fragrance and accessories, store away from direct sunlight.</p></details>' +
+        '</div>' +
+        '<div class="pdp__reviews" id="reviews">' +
+          '<h2 class="pdp__reviews-title">Reviews &amp; ratings</h2>' +
+          '<div id="reviewsList" class="reviews-list">Loading reviews…</div>' +
+          '<form class="review-form" id="reviewForm" novalidate>' +
+            '<label class="admin-field"><span>Your rating</span>' +
+              '<select id="reviewRating" required>' +
+                '<option value="">Select rating</option>' +
+                '<option value="5">5 — Excellent</option>' +
+                '<option value="4">4 — Good</option>' +
+                '<option value="3">3 — Okay</option>' +
+                '<option value="2">2 — Poor</option>' +
+                '<option value="1">1 — Bad</option>' +
+              '</select>' +
+            '</label>' +
+            '<label class="admin-field"><span>Your review</span>' +
+              '<textarea id="reviewText" rows="3" maxlength="500" placeholder="Share your experience with this product" required></textarea>' +
+            '</label>' +
+            '<button type="submit" class="btn btn--primary btn--sm" id="reviewSubmit">Post review</button>' +
+            '<p class="admin-upload__hint" id="reviewStatus" role="status" aria-live="polite"></p>' +
+          '</form>' +
         '</div>' +
       '</div>';
 
@@ -1362,6 +1434,14 @@
     const buyBtn = $('[data-pdp-buy]', root);
     if (buyBtn) {
       buyBtn.addEventListener('click', () => {
+        if (!authUser) {
+          requireAuth('Sign in with Google to buy this item.', () => {
+            state.buyNow = { key: cartKey(p.id, pdp.size, pdp.color), id: p.id, qty: pdp.qty, size: pdp.size == null ? '' : pdp.size, color: pdp.color == null ? '' : pdp.color };
+            state.checkoutMode = 'buy';
+            navigate('#/buy-now');
+          });
+          return;
+        }
         state.buyNow = { key: cartKey(p.id, pdp.size, pdp.color), id: p.id, qty: pdp.qty, size: pdp.size == null ? '' : pdp.size, color: pdp.color == null ? '' : pdp.color };
         state.checkoutMode = 'buy';
         navigate('#/buy-now');
@@ -1370,6 +1450,54 @@
 
     syncWishlistButtons();
     renderRelated(p);
+    loadReviews(p.id);
+    const reviewForm = $('#reviewForm');
+    if (reviewForm) {
+      reviewForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const status = $('#reviewStatus');
+        if (!authUser) {
+          requireAuth('Sign in with Google to write a review.', () => {});
+          return;
+        }
+        const rating = Number(($('#reviewRating') || {}).value || 0);
+        const text = String(($('#reviewText') || {}).value || '').trim();
+        if (!rating || rating < 1 || rating > 5) {
+          if (status) { status.classList.add('is-error'); status.textContent = 'Please choose a rating.'; }
+          return;
+        }
+        if (!text) {
+          if (status) { status.classList.add('is-error'); status.textContent = 'Please write a review.'; }
+          return;
+        }
+        if (!fbDb) {
+          if (status) { status.classList.add('is-error'); status.textContent = 'Reviews are unavailable right now.'; }
+          return;
+        }
+        const btn = $('#reviewSubmit');
+        if (btn) { btn.disabled = true; btn.textContent = 'Posting…'; }
+        if (status) { status.classList.remove('is-error'); status.textContent = ''; }
+        try {
+          await fbDb.collection('reviews').add({
+            productId: p.id,
+            uid: authUser.uid,
+            name: authUser.displayName || (authUser.email ? authUser.email.split('@')[0] : 'Shopper'),
+            rating: rating,
+            text: text,
+            createdAt: Date.now()
+          });
+          if (status) status.textContent = 'Review posted. Thank you!';
+          toast('Review posted — thank you!');
+          const form = $('#reviewForm');
+          if (form) form.reset();
+          loadReviews(p.id);
+        } catch (err) {
+          if (status) { status.classList.add('is-error'); status.textContent = 'Could not post review: ' + (err.message || 'unknown error'); }
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'Post review'; }
+        }
+      };
+    }
   }
 
   function renderRelated(p) {
@@ -1672,6 +1800,7 @@
     }
     const editBag = $('.summary-card__edit');
     if (editBag) editBag.hidden = isBuyNowCheckout();
+    applyPaymentMethods();
   }
 
   const checkoutRules = {
@@ -1809,6 +1938,10 @@
 
   function placeOrder(event) {
     event.preventDefault();
+    if (!authUser) {
+      requireAuth('Sign in with Google to place your order.', () => placeOrder(event));
+      return;
+    }
     if (!checkoutItems().length) {
       toast('Your bag is empty — add something first.', { warn: true });
       navigate('#/shop');
@@ -4365,6 +4498,83 @@
     }
   }
 
+  let paymentMethods = { cod: true, online: true };
+
+  function fillPaymentForm() {
+    const cod = $('#pmCod');
+    const online = $('#pmOnline');
+    if (cod) cod.checked = !!paymentMethods.cod;
+    if (online) online.checked = !!paymentMethods.online;
+  }
+
+  function applyPaymentMethods() {
+    const onlineInput = document.querySelector('#checkoutForm [name="payment"][value="online"]');
+    const codInput = document.querySelector('#checkoutForm [name="payment"][value="cod"]');
+    if (onlineInput) {
+      const label = onlineInput.closest('.pay');
+      if (label) label.hidden = !paymentMethods.online;
+      if (!paymentMethods.online) onlineInput.checked = false;
+    }
+    if (codInput) {
+      const label = codInput.closest('.pay');
+      if (label) label.hidden = !paymentMethods.cod;
+      if (!paymentMethods.cod) codInput.checked = false;
+    }
+    const visible = [onlineInput, codInput].filter((i) => i && !(i.closest('.pay') && i.closest('.pay').hidden));
+    if (visible.length && !visible.some((i) => i.checked)) visible[0].checked = true;
+  }
+
+  async function loadPaymentMethods() {
+    if (!fbDb) { applyPaymentMethods(); return; }
+    try {
+      const doc = await fbDb.collection('settings').doc('paymentMethods').get();
+      if (doc.exists) {
+        const d = doc.data() || {};
+        paymentMethods = {
+          cod: d.cod !== false,
+          online: d.online !== false
+        };
+        if (!paymentMethods.cod && !paymentMethods.online) {
+          paymentMethods = { cod: true, online: true };
+        }
+      }
+    } catch (err) {
+      console.warn('AURA VERCEL studio: payment methods could not load.', err);
+    }
+    fillPaymentForm();
+    applyPaymentMethods();
+  }
+
+  async function savePaymentMethods() {
+    const status = $('#paymentStatus');
+    const cod = $('#pmCod');
+    const online = $('#pmOnline');
+    const codVal = !!(cod && cod.checked);
+    const onlineVal = !!(online && online.checked);
+    if (!codVal && !onlineVal) {
+      if (status) { status.classList.add('is-error'); status.textContent = 'Select at least one payment method.'; }
+      return;
+    }
+    paymentMethods = { cod: codVal, online: onlineVal };
+    if (!fbDb) {
+      if (status) { status.classList.add('is-error'); status.textContent = 'Firestore is not available in this session.'; }
+      applyPaymentMethods();
+      return;
+    }
+    const btn = $('#paymentSave');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Saving…'; }
+    try {
+      await fbDb.collection('settings').doc('paymentMethods').set({ cod: codVal, online: onlineVal, updatedAt: Date.now() }, { merge: true });
+      if (status) { status.classList.remove('is-error'); status.textContent = 'Payment methods saved.'; }
+      toast('Payment methods updated.');
+    } catch (err) {
+      if (status) { status.classList.add('is-error'); status.textContent = 'Save failed: ' + (err.message || 'unknown error'); }
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save'; }
+    }
+    applyPaymentMethods();
+  }
+
   function showAdminView(view) {
     $$('.admin-pane').forEach((pane) => { pane.hidden = pane.dataset.adminPane !== view; });
     $$('[data-admin-view]').forEach((btn) => {
@@ -4375,6 +4585,7 @@
     });
     if (view === 'banner') fillBannerForm();
     if (view === 'categories') renderAdminCategoryList();
+    if (view === 'payment') fillPaymentForm();
     if (view === 'sections') renderSectionAdmin();
     if (view === 'collections') renderAdminCollectionList();
     if (view === 'orders') { renderAdminOrderList(); loadOrders(); }
@@ -4583,6 +4794,12 @@
       const count = $('#colPickedCount');
       if (count) count.textContent = editorColPicks.length + (editorColPicks.length === 1 ? ' product selected' : ' products selected');
     });
+
+    /* Payment methods */
+    const paymentSave = $('#paymentSave');
+    if (paymentSave) paymentSave.addEventListener('click', savePaymentMethods);
+    const paymentForm = $('#paymentForm');
+    if (paymentForm) paymentForm.addEventListener('submit', (e) => { e.preventDefault(); savePaymentMethods(); });
 
     /* Orders */
     const refreshOrders = $('#adminRefreshOrders');
@@ -5368,6 +5585,7 @@
     bindStudio();
     loadBanner();
     loadCategories();
+    loadPaymentMethods();
     loadHomeSections();
     loadCollections();
     loadOrders();

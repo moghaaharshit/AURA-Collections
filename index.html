@@ -963,6 +963,7 @@
         <button class="admin__nav-item" type="button" data-admin-view="categories"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Categories</button>
         <button class="admin__nav-item" type="button" data-admin-view="sections"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Home sections</button>
         <button class="admin__nav-item" type="button" data-admin-view="collections"><i class="fa-solid fa-rectangle-ad" aria-hidden="true"></i> Collections</button>
+        <button class="admin__nav-item" type="button" data-admin-view="payment"><i class="fa-solid fa-credit-card" aria-hidden="true"></i> Payment method</button>
         <p class="admin__hint">Changes save to Firestore and show up on the storefront.</p>
       </aside>
 
@@ -1076,6 +1077,30 @@
           </div>
           <p class="admin__status" id="collectionStatus" role="status" aria-live="polite"></p>
           <div class="admin__list" id="adminCollectionList"></div>
+        </section>
+
+        <section class="admin-pane" data-admin-pane="payment" hidden>
+          <div class="admin__head">
+            <div>
+              <h1>Payment method</h1>
+              <p>Choose which payment options shoppers see at checkout.</p>
+            </div>
+            <div class="admin__actions">
+              <button class="btn btn--primary btn--sm" type="button" id="paymentSave"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save</button>
+            </div>
+          </div>
+          <p class="admin__status" id="paymentStatus" role="status" aria-live="polite"></p>
+          <form class="admin-form" id="paymentForm" novalidate>
+            <label class="admin-field" style="flex-direction:row;align-items:center;gap:10px;">
+              <input type="checkbox" id="pmCod" style="width:auto;">
+              <span>Cash on delivery</span>
+            </label>
+            <label class="admin-field" style="flex-direction:row;align-items:center;gap:10px;">
+              <input type="checkbox" id="pmOnline" style="width:auto;">
+              <span>Online payment (Razorpay)</span>
+            </label>
+            <p class="admin-upload__hint">Tick at least one option. Shoppers will only see the selected methods at checkout.</p>
+          </form>
         </section>
       </main>
     </div>
