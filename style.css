@@ -157,6 +157,7 @@ p { text-wrap: pretty; }
 .section { padding-block: var(--section-y); }
 
 .view[hidden] { display: none; }
+.btn[hidden] { display: none; }
 
 /* ---------- 4. Buttons & controls ---------- */
 .btn {

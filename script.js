@@ -2010,12 +2010,13 @@
       })));
       fbDb.collection('orders').doc(order.id).set(payload).catch((err) => console.warn('AURA VERCEL: order could not be saved to Firestore.', err));
     }
-    state.lastOrder = order;
-    store.set('lastOrder', order);
+    const enrichedOrder = Object.assign({}, order, { status: 'pending', createdAt: Date.now(), statusUpdatedAt: Date.now() });
+    state.lastOrder = enrichedOrder;
+    store.set('lastOrder', enrichedOrder);
     if (state.orderIds.indexOf(order.id) === -1) state.orderIds.unshift(order.id);
     state.orderIds = state.orderIds.slice(0, 40);
     store.set('orderIds', state.orderIds);
-    state.ordersCache[order.id] = order;
+    state.ordersCache[order.id] = enrichedOrder;
     store.set('ordersCache', state.ordersCache);
     state.customerEmail = order.email || '';
     store.set('customerEmail', state.customerEmail);
@@ -2175,6 +2176,8 @@
   function renderOrder(order) {
     if (!order) return;
     const set = (sel, value) => { const el = $(sel); if (el) el.textContent = value; };
+    const cancelBtn = $('#cancelOrderBtn');
+    if (cancelBtn) cancelBtn.hidden = !canCancelOrder(order);
     set('#orderName', order.name.split(' ')[0] || 'friend');
     set('#orderEmail', order.email);
     set('#orderId', order.id);
@@ -2231,6 +2234,7 @@
       '<div class="my-order__items">' + thumbs + extra + '</div>' +
       (addr ? '<span class="my-order__addr">Delivering to ' + escapeHtml(addr) + '</span>' : '') +
       '<div class="my-order__foot"><span class="my-order__total">' + money(total) + '</span>' +
+        cancelOrderButtonHtml(order.id, canCancelOrder(order)) +
         '<button class="btn btn--ghost btn--sm" type="button" data-order-view="' + escapeHtml(order.id) + '">View order <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></div>' +
     '</article>';
   }
@@ -2308,6 +2312,44 @@
     const orders = state.orderIds.map((id) => cache[id]).filter(Boolean)
       .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
     renderOrdersList(orders);
+  }
+
+  const CANCEL_WINDOW_MS = 24 * 3600 * 1000;
+
+  function canCancelOrder(order) {
+    if (!order) return false;
+    const status = String(order.status || '').toLowerCase();
+    if (status && status !== 'pending') return false;
+    const created = Number(order.createdAt) || Number(order.statusUpdatedAt) || 0;
+    if (created && (Date.now() - created) > CANCEL_WINDOW_MS) return false;
+    return true;
+  }
+
+  async function cancelOrder(orderId) {
+    const order = (state.ordersCache || {})[orderId] || (state.lastOrder && state.lastOrder.id === orderId ? state.lastOrder : null);
+    if (!order) { toast('Order not found.', { warn: true }); return; }
+    if (!canCancelOrder(order)) { toast('This order can no longer be cancelled.', { warn: true }); return; }
+    if (!window.confirm('Cancel order ' + orderId + '? It will be removed permanently.')) return;
+    try {
+      if (fbDb) await fbDb.collection('orders').doc(orderId).delete();
+    } catch (err) {
+      console.warn('AURA VERCEL: order could not be deleted.', err);
+      toast('Could not cancel order. Try again.', { warn: true });
+      return;
+    }
+    state.orderIds = (state.orderIds || []).filter((id) => id !== orderId);
+    store.set('orderIds', state.orderIds);
+    if (state.ordersCache) { delete state.ordersCache[orderId]; store.set('ordersCache', state.ordersCache); }
+    if (state.lastOrder && state.lastOrder.id === orderId) { state.lastOrder = null; store.set('lastOrder', null); }
+    toast('Order cancelled and removed.');
+    const list = document.querySelector('#ordersList');
+    if (list) renderOrdersFromCache();
+    navigate('#/orders');
+  }
+
+  function cancelOrderButtonHtml(orderId, show) {
+    if (!show) return '';
+    return '<button class="btn btn--ghost btn--sm" type="button" data-order-cancel="' + escapeHtml(orderId) + '"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Cancel order</button>';
   }
 
   function downloadReceipt() {
@@ -2803,6 +2845,8 @@
     if (tabOrders) tabOrders.addEventListener('click', openOrders);
     const ordersList = $('#ordersList');
     if (ordersList) ordersList.addEventListener('click', (e) => {
+      const cancelBtn = e.target.closest('[data-order-cancel]');
+      if (cancelBtn) { cancelOrder(cancelBtn.dataset.orderCancel); return; }
       const btn = e.target.closest('[data-order-view]');
       if (!btn) return;
       const order = (state.ordersCache || {})[btn.dataset.orderView];
@@ -3017,6 +3061,11 @@
       if (e.target.name === 'phone') setFieldError('phone', checkoutRules.phone(e.target.value));
     });
     $('#downloadReceipt').addEventListener('click', downloadReceipt);
+    const cancelBtn = $('#cancelOrderBtn');
+    if (cancelBtn) cancelBtn.addEventListener('click', () => {
+      const order = state.lastOrder;
+      if (order) cancelOrder(order.id);
+    });
 
     /* Newsletter + shopper account */
     bindAuth();
