@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+APIKey.csv
+apikey.csv
+node_modules/
+receipt-check*.png
+.tmp-*
+receipt-preview.html

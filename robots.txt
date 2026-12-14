@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /checkout
+Disallow: /orders
+Disallow: /order
+Disallow: /api/
+
+Sitemap: https://auravercel.in/sitemap.xml
