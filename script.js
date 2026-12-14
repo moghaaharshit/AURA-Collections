@@ -3084,13 +3084,20 @@
       if (add) {
         const p = getProduct(add.dataset.add);
         if (p) {
-          if (!addToCart(p.id, 1, defaultSize(p), defaultColor(p))) return;
-          add.classList.add('is-added');
-          add.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i>';
-          setTimeout(() => {
-            add.classList.remove('is-added');
-            add.innerHTML = '<i class="fa-solid fa-plus" aria-hidden="true"></i>';
-          }, 1200);
+          const doAdd = () => {
+            if (!addToCart(p.id, 1, defaultSize(p), defaultColor(p))) return;
+            add.classList.add('is-added');
+            add.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i>';
+            setTimeout(() => {
+              add.classList.remove('is-added');
+              add.innerHTML = '<i class="fa-solid fa-plus" aria-hidden="true"></i>';
+            }, 1200);
+          };
+          if (!authUser) {
+            requireAuth('Sign in with Google to add items to your bag.', doAdd);
+            return;
+          }
+          doAdd();
         }
         return;
       }
