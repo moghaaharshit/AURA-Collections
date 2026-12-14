@@ -2355,6 +2355,7 @@ p { text-wrap: pretty; }
   cursor: pointer;
   transition: border-color .2s, background .2s, box-shadow .2s;
 }
+.pay[hidden] { display: none; }
 .pay:hover { border-color: rgba(118, 85, 247, .45); }
 .pay input { accent-color: var(--purple); width: 17px; height: 17px; margin-top: 3px; flex: 0 0 auto; }
 .pay:has(input:checked) { border-color: var(--purple); background: var(--purple-050); box-shadow: 0 0 0 3px rgba(118, 85, 247, .08); }

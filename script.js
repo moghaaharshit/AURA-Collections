@@ -2684,6 +2684,7 @@
       }
       state.checkoutMode = 'buy';
       showView('checkout');
+      applyPaymentMethods();
       updateSeo({ title: 'Buy now — AURA VERCEL', robots: 'noindex, follow', path: '/buy-now' });
       setProductSchema(null);
       setBreadcrumbSchema(null);
@@ -2704,6 +2705,7 @@
         return;
       }
       showView('checkout');
+      applyPaymentMethods();
       updateSeo({ title: 'Secure checkout — AURA VERCEL', robots: 'noindex, follow', path: '/checkout' });
       setProductSchema(null);
       setBreadcrumbSchema(null);
